@@ -204,7 +204,8 @@ function RenderOptionsBlock(props: {
 
 // Table rendering uses column-first layout to ensure consistent column widths.
 // Each column is rendered as a vertical container with all its cells (header + data).
-// This ensures that cells in the same column have the same width, determined by the widest content.
+// On web, columns flex to share available width so text wraps instead of clipping.
+// On native, a horizontal ScrollView (RNGH) allows panning wide tables.
 function RenderTableBlock(props: {
     headers: string[],
     rows: string[][],
@@ -215,54 +216,47 @@ function RenderTableBlock(props: {
   const columnCount = props.headers.length;
   const rowCount = props.rows.length;
   const isLastRow = (rowIndex: number) => rowIndex === rowCount - 1;
+  const isWeb = Platform.OS === 'web';
 
-  const scrollContents = (
-      <View style={style.tableContent}>
-          {/* Render each column as a vertical container */}
-          {props.headers.map((header, colIndex) => (
+  const columns = props.headers.map((header, colIndex) => (
+      <View
+          key={`column-${colIndex}`}
+          style={[
+              style.tableColumn,
+              isWeb && style.tableColumnWeb,
+              colIndex === columnCount - 1 && style.tableColumnLast
+          ]}
+      >
+          {/* Header cell for this column */}
+          <View style={[style.tableCell, style.tableHeaderCell, style.tableCellFirst]}>
+              <Text selectable style={[style.tableHeaderText, props.textStyle]}>{header}</Text>
+          </View>
+          {/* Data cells for this column */}
+          {props.rows.map((row, rowIndex) => (
               <View
-                  key={`column-${colIndex}`}
+                  key={`cell-${rowIndex}-${colIndex}`}
                   style={[
-                      style.tableColumn,
-                      colIndex === columnCount - 1 && style.tableColumnLast
+                      style.tableCell,
+                      isLastRow(rowIndex) && style.tableCellLast
                   ]}
               >
-                  {/* Header cell for this column */}
-                  <View style={[style.tableCell, style.tableHeaderCell, style.tableCellFirst]}>
-                      <Text selectable style={[style.tableHeaderText, props.textStyle]}>{header}</Text>
-                  </View>
-                  {/* Data cells for this column */}
-                  {props.rows.map((row, rowIndex) => (
-                      <View
-                          key={`cell-${rowIndex}-${colIndex}`}
-                          style={[
-                              style.tableCell,
-                              isLastRow(rowIndex) && style.tableCellLast
-                          ]}
-                      >
-                          <Text selectable style={[style.tableCellText, props.textStyle]}>{row[colIndex] ?? ''}</Text>
-                      </View>
-                  ))}
+                  <Text selectable style={[style.tableCellText, props.textStyle]}>{row[colIndex] ?? ''}</Text>
               </View>
           ))}
       </View>
-  );
+  ));
 
   return (
       <View style={[style.tableContainer, props.first && style.first, props.last && style.last]}>
           {/*
-           * Use RNGH ScrollView on native so horizontal pans reliably win gesture negotiation
-           * inside nested transcript lists on Android.
+           * On web, use a flex layout so columns share width and text wraps.
+           * On native, use RNGH ScrollView so horizontal pans reliably win gesture
+           * negotiation inside nested transcript lists on Android.
            */}
-          {Platform.OS === 'web' ? (
-              <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  nestedScrollEnabled={true}
-                  style={style.tableScrollView}
-              >
-                  {scrollContents}
-              </ScrollView>
+          {isWeb ? (
+              <View style={style.tableContentWeb}>
+                  {columns}
+              </View>
           ) : (
               <GestureHandlerScrollView
                   horizontal
@@ -271,7 +265,9 @@ function RenderTableBlock(props: {
                   disallowInterruption={true}
                   style={style.tableScrollView}
               >
-                  {scrollContents}
+                  <View style={style.tableContent}>
+                      {columns}
+                  </View>
               </GestureHandlerScrollView>
           )}
       </View>
@@ -519,10 +515,18 @@ const style = StyleSheet.create((theme) => ({
     tableContent: {
         flexDirection: 'row',
     },
+    tableContentWeb: {
+        flexDirection: 'row',
+        width: '100%',
+    },
     tableColumn: {
         flexDirection: 'column',
         borderRightWidth: 1,
         borderRightColor: theme.colors.divider,
+    },
+    tableColumnWeb: {
+        flex: 1,
+        minWidth: 80,
     },
     tableColumnLast: {
         borderRightWidth: 0,
